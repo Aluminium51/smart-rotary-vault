@@ -20,7 +20,7 @@ The system supports rotary password authentication, tamper detection, access mon
 ## 2. System Architecture
 
 ```text
-KY-040 / KY-002 / KY-006 / KY-019*
+KY-040 / KY-002 / KY-006 / SG90*
                   |
                   v
           STM32 Nucleo-F411RE
@@ -52,7 +52,7 @@ KY-040 / KY-002 / KY-006 / KY-019*
           - Remote administration
 ```
 
-*KY-019 relay integration is planned and must be confirmed with the hardware team.*
+*SG90 micro servo (9 g) is the planned lock actuator (replaces the previously proposed KY-019 relay); not yet hardware-tested.*
 
 ## 3. Component Responsibilities
 
@@ -106,19 +106,21 @@ Next.js combines the frontend and server-side API within a single application.
 ```text
 web/src/
 ├── app/
-│   ├── dashboard/
-│   │   └── page.tsx
+│   ├── (console)/            # auth-gated pages: dashboard, logs, settings
 │   ├── login/
 │   │   └── page.tsx
 │   └── api/
 │       └── commands/
-│           └── route.ts
+│           └── route.ts      # only writer of remote commands (Admin SDK)
 ├── components/
 │   ├── ui/
-│   └── dashboard/
-├── hooks/
-├── lib/
-├── services/
+│   ├── dashboard/
+│   ├── layout/               # app shell + auth gate
+│   └── vault-3d/
+├── hooks/                    # use-auth, use-vault-data (realtime listeners)
+├── lib/                      # firebase (client), firebase-admin (server-only),
+│                             # vault-parse (validation), vault-constants
+├── services/                 # vault-service (subscriptions, command request)
 └── types/
 ```
 
@@ -170,17 +172,21 @@ Commands must support expiration, acknowledgments, and duplicate detection.
 
 ## 6. Data Architecture
 
-Proposed Firebase Realtime Database structure:
+Firebase Realtime Database structure (implemented in Version 2, full field list in `Version_2/README.md` §7, rules in `Version_2/firebase/database.rules.json`):
 
 ```text
+admins/{uid}: true                 # administrators (set in the console)
+devices/{uid}: "vault-01"          # gateway device account (set in the console)
 vaults/
 └── vault-01/
-    ├── status/
+    ├── status                     # latest state, written by the gateway
     ├── commands/
-    │   └── {commandId}/
+    │   └── {commandId}/           # created by the server, updated by the gateway
     └── events/
-        └── {eventId}/
+        └── {eventId}/             # append-only, written by the gateway
 ```
+
+Authentication: Firebase Authentication email/password. Administrators sign in on the web; the ESP32-S3 signs in as a dedicated device user. Roles come from `/admins` and `/devices`, enforced by Security Rules. The STM32 ↔ ESP32-S3 UART contract is in `Version_1/UART_PROTOCOL.md`.
 
 ### Data Ownership
 
@@ -193,7 +199,7 @@ vaults/
 | Command results | Device gateway |
 | Administrator identity | Authentication system |
 
-The exact database schema and authentication mechanism must be finalized before integration.
+Command lifecycle: `pending` (server) → `acknowledged` (gateway, before forwarding) → `executed` / `rejected` (STM32 answer) or `failed` (`EXPIRED`, `DEVICE_OFFLINE`, `NO_ACK`). Commands expire 30 s after creation; the STM32 ignores repeated command IDs. Telemetry is stale (device shown OFFLINE) after 30 s without a gateway update.
 
 ## 7. Security & Reliability
 
@@ -206,6 +212,7 @@ The exact database schema and authentication mechanism must be finalized before 
 - Validate external payloads.
 - Record security-sensitive command activity.
 - Do not expose stored passcodes or password combinations through cloud telemetry.
+  - **Exception (project owner decision, 2026-12-01):** the live dial number and direction are published to `vaults/{id}/dial` for real-time display. This reveals a code while it is entered to anyone with dashboard or database read access. The stored code itself is never published.
 - Require hardware acknowledgment for physical state changes.
 
 ### Reliability
@@ -236,13 +243,15 @@ The exact database schema and authentication mechanism must be finalized before 
 - STM32 and ESP32-S3 as separate embedded controllers.
 - UART for inter-board communication.
 
-### Planned Integration
+### Implemented (code complete; end-to-end hardware test pending)
 
-- Hardware telemetry synchronization.
-- Authenticated remote command processing.
-- Real-time security event monitoring.
-- Device connectivity and command acknowledgments.
-- Relay-based physical lock control, pending hardware confirmation.
+- Version 1 (`Version_1/`): STM32 state machine with SG90 servo lock control, flash-persisted lockout/alarm, STM32 ↔ ESP32-S3 UART protocol. Hardware-tested.
+- Version 2 (`Version_2/`, `web/`): ESP32-S3 cloud gateway, Firebase Auth + Realtime Database + Security Rules, live dashboard, server-side authorized remote commands with acknowledgments.
+
+### Planned
+
+- Hosting the web application.
+- Administrator management from the web.
 
 Implementation status must be verified against source code rather than inferred from this document.
 

@@ -1,0 +1,6 @@
+# PlatformIO build output
+.pio/
+.vscode/
+
+# Wi-Fi / Firebase device credentials - never commit
+include/secrets.h

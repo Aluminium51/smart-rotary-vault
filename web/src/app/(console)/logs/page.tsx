@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { EventRows } from "@/components/dashboard/event-rows";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { useMockSession } from "@/hooks/mock-session";
+import { useVaultData } from "@/hooks/use-vault-data";
+import { isGatewayEvent } from "@/lib/vault-parse";
 import type { EventType, SecurityEvent, Severity } from "@/types/vault";
 
 const dateKey = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Bangkok", year: "numeric", month: "2-digit", day: "2-digit" });
@@ -14,7 +15,7 @@ function eventDate(at: string) {
 }
 
 export default function LogsPage() {
-  const { visibleEvents } = useMockSession();
+  const { events: visibleEvents, loading } = useVaultData();
   const [severity, setSeverity] = useState<Severity | "all">("all");
   const [type, setType] = useState<EventType | "all">("all");
   const [query, setQuery] = useState("");
@@ -23,20 +24,20 @@ export default function LogsPage() {
   const filtered = visibleEvents.filter((event) =>
     (severity === "all" || event.severity === severity) && (type === "all" || event.type === type)
     && (!date || eventDate(event.at) === date)
-    && (!query || `${event.id} ${event.title} ${event.detail} ${event.type}`.toLowerCase().includes(query.trim().toLowerCase())));
+    && (!query || `${event.id} ${event.name} ${event.title} ${event.detail} ${event.type}`.toLowerCase().includes(query.trim().toLowerCase())));
 
   return (
     <>
       <div className="mb-8 border-b hairline pb-6">
         <p className="technical-label mb-3">02 / Audit</p>
         <h1 className="text-3xl font-medium tracking-[-.05em] sm:text-4xl">Security event history</h1>
-        <p className="mt-3 text-sm text-muted">Recorded demonstration events / Vault 01</p>
+        <p className="mt-3 text-sm text-muted">Device events from Firebase (latest 300) / Vault 01</p>
       </div>
       <section aria-labelledby="filter-title" className="panel p-5 sm:p-7">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h2 id="filter-title" className="technical-label">Event filters</h2>
-            <p aria-live="polite" className="mt-2 text-xs text-muted">{filtered.length} of {visibleEvents.length} events shown</p>
+            <p aria-live="polite" className="mt-2 text-xs text-muted">{loading ? "Loading events…" : `${filtered.length} of ${visibleEvents.length} events shown`}</p>
           </div>
           <div className="flex w-full flex-wrap gap-3 lg:w-auto">
             <div className="min-w-[170px] flex-1">
@@ -73,9 +74,9 @@ export default function LogsPage() {
       <section aria-label="Security events" className="mt-4 panel px-5 sm:px-7"><EventRows events={filtered} onSelect={setSelected} /></section>
       <Dialog open={selected !== null} onOpenChange={(open) => { if (!open) setSelected(null); }}>
         <DialogContent className="max-w-lg bg-surface p-6">
-          <DialogHeader><DialogTitle className="text-base uppercase">{selected?.title}</DialogTitle><DialogDescription>Demonstration event detail / Vault 01</DialogDescription></DialogHeader>
+          <DialogHeader><DialogTitle className="text-base uppercase">{selected?.title}</DialogTitle><DialogDescription>Event detail / Vault 01</DialogDescription></DialogHeader>
           {selected && <dl className="mt-4 divide-y divide-white/12 text-sm">
-            {[["Event ID", selected.id], ["Source", selected.id.startsWith("SIM-") ? "Mock web command" : selected.type === "connection" ? "Simulated ESP32-S3 gateway" : "Simulated STM32 controller"], ["Timestamp", `${fullTime.format(new Date(selected.at))} ICT`], ["Severity", selected.severity.toUpperCase()], ["Type", selected.type.toUpperCase()], ...(selected.id.startsWith("SIM-") ? [["Related command ID", selected.id]] : []), ["Detail", selected.detail]].map(([label, value]) => <div key={label} className="grid gap-2 py-3 sm:grid-cols-[150px_1fr]"><dt className="technical-label">{label}</dt><dd className="break-words">{value}</dd></div>)}
+            {[["Event ID", selected.id], ["Device event", selected.name], ["Source", isGatewayEvent(selected.name) ? "ESP32-S3 gateway" : "STM32 controller (via ESP32-S3)"], ["Timestamp", `${fullTime.format(new Date(selected.at))} ICT (server time)`], ["Severity", selected.severity.toUpperCase()], ["Type", selected.type.toUpperCase()], ["Detail", selected.detail]].map(([label, value]) => <div key={label} className="grid gap-2 py-3 sm:grid-cols-[150px_1fr]"><dt className="technical-label">{label}</dt><dd className="break-words">{value}</dd></div>)}
           </dl>}
         </DialogContent>
       </Dialog>

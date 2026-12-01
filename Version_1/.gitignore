@@ -1,0 +1,5 @@
+# Build output
+STM32/Vault_V1/Debug/
+STM32/Vault_V1/Release/
+ESP32/vault_bridge/.pio/
+ESP32/vault_bridge/.vscode/

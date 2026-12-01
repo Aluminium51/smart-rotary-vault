@@ -1,33 +1,36 @@
 "use client";
 
-import { useMockSession } from "@/hooks/mock-session";
-import { getScenario } from "@/lib/mock-vault";
+import { CodeChangeForm } from "@/components/settings/code-change-form";
+import { useVaultData } from "@/hooks/use-vault-data";
+import { STATUS_STALE_MS, VAULT_ID } from "@/lib/vault-constants";
+import { isOnline } from "@/lib/vault-parse";
 
 const dateTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "medium" });
 
 export default function SettingsPage() {
-  const { scenario } = useMockSession();
-  const telemetry = getScenario(scenario);
+  const { status, now } = useVaultData();
+  const online = isOnline(status, now);
   const details = [
-    ["Device identifier", "SRV-VAULT-01"],
-    ["Connection path", "STM32 / UART / ESP32-S3 / Wi-Fi"],
-    ["Gateway state", `${telemetry.connection.toUpperCase()} / simulated`],
-    ["STM32 firmware", "Version pending hardware integration"],
-    ["ESP32-S3 firmware", "Version pending hardware integration"],
-    ["Last synchronization", `${dateTime.format(new Date(telemetry.updatedAt))} ICT / mock`],
-    ["Telemetry source", "Local fixture"],
+    ["Device identifier", VAULT_ID],
+    ["Connection path", "STM32 / UART / ESP32-S3 / Wi-Fi / Firebase RTDB"],
+    ["Device link", online ? "ONLINE" : "OFFLINE"],
+    ["Controller (STM32) link", status ? (status.controllerLink === "online" ? "UP" : "DOWN") : "Unknown"],
+    ["Gateway Wi-Fi signal", status?.rssi != null ? `${status.rssi} dBm` : "Unknown"],
+    ["Last synchronization", status ? `${dateTime.format(new Date(status.updatedAt))} ICT` : "Never"],
+    ["Offline after", `${STATUS_STALE_MS / 1000} s without a gateway update`],
+    ["Firmware", "STM32: Version_1 (Vault_V1) / ESP32-S3: Version_2 (vault_cloud)"],
   ];
   return (
     <>
       <div className="mb-8 border-b hairline pb-6">
         <p className="technical-label mb-3">03 / Inventory</p>
         <h1 className="text-3xl font-medium tracking-[-.05em] sm:text-4xl">Device information</h1>
-        <p className="mt-3 text-sm text-muted">Read-only configuration / No live connection</p>
+        <p className="mt-3 text-sm text-muted">Read-only / reported by the ESP32-S3 gateway</p>
       </div>
       <section aria-labelledby="identity-title" className="panel p-5 sm:p-7">
         <div className="flex flex-wrap justify-between gap-3">
           <h2 id="identity-title" className="technical-label">Vault 01 / Device profile</h2>
-          <span className="text-[.68rem] uppercase text-warning">Demonstration data</span>
+          <span className={`text-[.68rem] uppercase ${online ? "text-success" : "text-muted"}`}>{online ? "Live" : "Offline"}</span>
         </div>
         <dl className="mt-5 grid gap-x-8 lg:grid-cols-2">
           {details.map(([label, value]) => (
@@ -38,8 +41,9 @@ export default function SettingsPage() {
           ))}
         </dl>
       </section>
+      <CodeChangeForm />
       <p className="mt-5 max-w-3xl text-xs leading-6 text-muted">
-        Physical security decisions remain on the STM32. Firmware versions and connectivity will be populated after device integration.
+        Physical security decisions remain on the STM32. The web console can request a lockout, an alarm silence or a code change (current code required); it can never unlock the vault.
       </p>
     </>
   );

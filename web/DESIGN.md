@@ -115,10 +115,11 @@ Avoid using landing-page hero compositions inside operational dashboards.
 ### Rotary Dial
 
 - Custom circular visualization inspired by a mechanical combination lock.
-- Display position and rotation direction.
+- Display the live dial number (0–99), rotation direction and code-entry progress (numbers entered out of 3).
 - Animate in response to telemetry changes.
 - Support reduced-motion preferences.
-- Never reveal the secret combination.
+- Never display the stored code itself.
+- **Accepted risk (project owner decision, 2026-12-01):** the live dial number is shown in real time. Anyone who can see the dashboard or read the database can therefore follow the code while it is being entered at the vault.
 
 ### Remote Control
 

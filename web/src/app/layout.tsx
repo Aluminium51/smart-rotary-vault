@@ -6,7 +6,7 @@ const geistMono = localFont({ src: "../fonts/geist-mono-latin.woff2", variable: 
 
 export const metadata: Metadata = {
   title: "Smart Rotary & Tamper Vault",
-  description: "Simulated security control center for the Smart Rotary & Tamper Vault.",
+  description: "Live security control center for the Smart Rotary & Tamper Vault.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

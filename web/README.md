@@ -1,36 +1,36 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Smart Rotary Vault — Web Dashboard
 
-## Getting Started
+Next.js (App Router) dashboard for the Smart Rotary & Tamper Vault, backed by Firebase Authentication and Realtime Database.
 
-First, run the development server:
+**Full setup (Firebase project, environment variables, ESP32, start-up order): see [`../Version_2/README.md`](../Version_2/README.md).**
+
+## Quick start
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # then fill in the Firebase values
+pnpm install
+pnpm dev                     # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Commands
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+pnpm dev                 # development server
+pnpm lint                # ESLint
+pnpm exec tsc --noEmit   # type-check
+pnpm test                # unit tests (data validation)
+pnpm build               # production build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Structure
 
-## Learn More
+| Path | Role |
+|---|---|
+| `src/app/(console)/` | Auth-gated pages: dashboard, logs, settings |
+| `src/app/api/commands/route.ts` | Server-only creation of remote commands (verifies admin, Admin SDK) |
+| `src/hooks/use-auth.tsx`, `use-vault-data.tsx` | Login state, admin check, realtime listeners |
+| `src/services/vault-service.ts` | Database subscriptions and command requests |
+| `src/lib/vault-parse.ts` | Validation of untrusted device data |
+| `src/lib/firebase.ts` / `firebase-admin.ts` | Client SDK / server-only Admin SDK |
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Design rules: [`DESIGN.md`](DESIGN.md). Architecture: [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md).

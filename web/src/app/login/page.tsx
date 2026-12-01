@@ -2,8 +2,30 @@
 
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { FirebaseError } from "firebase/app";
+import { signInWithEmailAndPassword } from "firebase/auth";
 import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { firebaseConfigured, getFirebase } from "@/lib/firebase";
+
+function loginMessage(error: unknown): string {
+  if (error instanceof FirebaseError) {
+    switch (error.code) {
+      case "auth/invalid-credential":
+      case "auth/wrong-password":
+      case "auth/user-not-found":
+      case "auth/invalid-email":
+        return "Access denied. Check the email and password.";
+      case "auth/too-many-requests":
+        return "Too many attempts. Try again later.";
+      case "auth/network-request-failed":
+        return "Network error. Check the connection.";
+      default:
+        return `Sign-in failed (${error.code}).`;
+    }
+  }
+  return "Sign-in failed.";
+}
 
 export default function LoginPage() {
   const router = useRouter();
@@ -13,18 +35,21 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  function signIn(event: FormEvent<HTMLFormElement>) {
+  async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    if (!firebaseConfigured) {
+      setError("Firebase is not configured. Copy web/.env.example to web/.env.local.");
+      return;
+    }
     setLoading(true);
-    window.setTimeout(() => {
-      if (email.trim().toLowerCase() === "admin@vault.demo" && password === "demo1234") {
-        router.push("/dashboard");
-      } else {
-        setError("Access denied. Check the demonstration credentials.");
-        setLoading(false);
-      }
-    }, 700);
+    try {
+      await signInWithEmailAndPassword(getFirebase().auth, email.trim(), password);
+      router.push("/dashboard");
+    } catch (cause) {
+      setError(loginMessage(cause));
+      setLoading(false);
+    }
   }
 
   return (
@@ -35,10 +60,10 @@ export default function LoginPage() {
           SRV / CONTROL
         </div>
         <div className="max-w-3xl py-12">
-          <p className="technical-label mb-5">Security system / Rev. 01<br />STM32 + ESP32-S3<br />Local authentication / Remote monitoring</p>
+          <p className="technical-label mb-5">Security system / Rev. 02<br />STM32 + ESP32-S3 + Firebase<br />Local authentication / Remote monitoring</p>
           <h1 className="text-[clamp(2.5rem,6vw,5.5rem)] leading-[1.05] tracking-[-.08em]">SMART ROTARY<br />& TAMPER VAULT</h1>
           <p className="mt-6 max-w-md text-sm leading-6 text-muted">
-            Security telemetry and remote administration interface. This demonstration does not connect to physical hardware.
+            Live security telemetry and authorized remote administration. Physical access is decided by the vault controller only.
           </p>
         </div>
         <p className="technical-label">System / Vault 01</p>
@@ -47,12 +72,12 @@ export default function LoginPage() {
         <div className="w-full max-w-md">
           <p className="technical-label mb-4">01 / Sign in</p>
           <h2 className="text-2xl font-medium">Administrator login</h2>
-          <p className="mt-3 text-sm leading-6 text-muted">Use the public demonstration credentials below.</p>
+          <p className="mt-3 text-sm leading-6 text-muted">Use an administrator account created in Firebase Authentication.</p>
           <form onSubmit={signIn} className="mt-8 space-y-5">
             <div>
               <label htmlFor="email" className="technical-label mb-2 block">Email address</label>
               <input id="email" name="email" type="email" autoComplete="username" required value={email}
-                onChange={(event) => setEmail(event.target.value)} className="field" placeholder="admin@vault.demo" />
+                onChange={(event) => setEmail(event.target.value)} className="field" placeholder="admin@example.com" />
             </div>
             <div>
               <label htmlFor="password" className="technical-label mb-2 block">Password</label>
@@ -63,11 +88,7 @@ export default function LoginPage() {
             {error && <p role="alert" className="border-l-2 border-danger pl-3 text-sm text-danger">{error}</p>}
             <Button type="submit" disabled={loading} className="h-12 w-full text-xs">{loading ? "Signing in..." : "Sign in to dashboard"}</Button>
           </form>
-          <div className="mt-7 border-t hairline pt-5 text-xs leading-6 text-muted">
-            <p>DEMO EMAIL: <span className="text-foreground">admin@vault.demo</span></p>
-            <p>DEMO PASSWORD: <span className="text-foreground">demo1234</span></p>
-            <p className="mt-3">Mock sign-in only. No authentication session is created.</p>
-          </div>
+          <p className="mt-7 border-t hairline pt-5 text-xs leading-6 text-muted">Only accounts listed as administrators can open the console.</p>
         </div>
       </section>
     </main>

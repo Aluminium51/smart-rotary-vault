@@ -47,7 +47,7 @@ smart-rotary-vault/
 
 ## Getting Started
 
-This project is currently under development.
+See **[HOW_TO_RUN.md](HOW_TO_RUN.md)** for the full step-by-step setup after `git clone`: tools, wiring, STM32 firmware, Firebase, web dashboard and ESP32 gateway.
 
 ## Project Goal
 

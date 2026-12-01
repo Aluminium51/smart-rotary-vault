@@ -1,0 +1,87 @@
+{
+  "rules": {
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "devices": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "deviceSecrets": {
+      "$vaultId": {
+        "$commandId": {
+          ".read": "auth != null && root.child('devices').child(auth.uid).val() === $vaultId",
+          ".write": "auth != null && root.child('devices').child(auth.uid).val() === $vaultId && !newData.exists()"
+        }
+      }
+    },
+    "vaults": {
+      "$vaultId": {
+        ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+
+        "status": {
+          ".write": "auth != null && root.child('devices').child(auth.uid).val() === $vaultId",
+          ".validate": "newData.hasChildren(['state', 'failed', 'alarm', 'silenced', 'entry', 'remaining', 'stm32', 'updatedAt'])",
+          "state": { ".validate": "newData.isString() && newData.val().matches(/^(UNKNOWN|LOCKED|ENTERING|UNLOCKED|LOCKOUT|ALARM)$/)" },
+          "failed": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9" },
+          "alarm": { ".validate": "newData.isBoolean()" },
+          "silenced": { ".validate": "newData.isBoolean()" },
+          "entry": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9" },
+          "remaining": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 86400" },
+          "stm32": { ".validate": "newData.isString() && newData.val().matches(/^(up|down)$/)" },
+          "rssi": { ".validate": "newData.isNumber()" },
+          "updatedAt": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        },
+
+        "dial": {
+          ".write": "auth != null && root.child('devices').child(auth.uid).val() === $vaultId",
+          ".validate": "newData.hasChildren(['position', 'direction', 'updatedAt'])",
+          "position": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 99" },
+          "direction": { ".validate": "newData.isString() && newData.val().matches(/^(CW|CCW|IDLE)$/)" },
+          "updatedAt": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        },
+
+        "vibration": {
+          ".write": "auth != null && root.child('devices').child(auth.uid).val() === $vaultId",
+          ".validate": "newData.hasChildren(['threshold', 'windowMs', 'periodMs', 'samples', 'at'])",
+          "threshold": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 99" },
+          "windowMs": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10000" },
+          "periodMs": { ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 10000" },
+          "samples": {
+            "$i": { ".validate": "$i.matches(/^[0-7]$/) && newData.isNumber() && newData.val() >= 0 && newData.val() <= 99" }
+          },
+          "at": { ".validate": "newData.val() === now" },
+          "$other": { ".validate": false }
+        },
+
+        "events": {
+          ".indexOn": ["at"],
+          "$eventId": {
+            ".write": "auth != null && root.child('devices').child(auth.uid).val() === $vaultId && !data.exists()",
+            ".validate": "newData.hasChildren(['name', 'at'])",
+            "name": { ".validate": "newData.isString() && newData.val().matches(/^[A-Z0-9_]{1,32}$/)" },
+            "at": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
+
+        "commands": {
+          ".read": "auth != null && (root.child('admins').child(auth.uid).val() === true || root.child('devices').child(auth.uid).val() === $vaultId)",
+          ".indexOn": ["status", "createdAt"],
+          "$commandId": {
+            ".write": "auth != null && root.child('devices').child(auth.uid).val() === $vaultId && data.exists() && (data.child('status').val() === 'pending' || data.child('status').val() === 'acknowledged')",
+            ".validate": "newData.child('kind').val() === data.child('kind').val() && newData.child('createdAt').val() === data.child('createdAt').val() && newData.child('expiresAt').val() === data.child('expiresAt').val() && newData.child('requestedBy').val() === data.child('requestedBy').val()",
+            "status": { ".validate": "newData.isString() && newData.val().matches(/^(pending|acknowledged|executed|rejected|failed)$/)" },
+            "reason": { ".validate": "newData.isString() && newData.val().length <= 32" },
+            "updatedAt": { ".validate": "newData.val() === now" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,39 @@
+# Repo-wide safety net for secrets. Sub-folders keep their own .gitignore
+# files for build output; this file makes sure no credential is committed
+# from ANY folder, including new ones.
+
+# --- Environment files (web secrets, Firebase Admin private key) ---
+.env
+.env.*
+**/.env
+**/.env.*
+# Templates with empty values are safe to commit
+!.env.example
+!**/.env.example
+
+# --- Firmware credentials (Wi-Fi password, Firebase device login) ---
+**/include/secrets.h
+**/secrets.h
+
+# --- Firebase service-account keys (Project settings > Service accounts) ---
+# The downloaded file is named like <project>-firebase-adminsdk-xxxxx-<id>.json
+*firebase-adminsdk*.json
+*service-account*.json
+*serviceAccount*.json
+*-credentials.json
+
+# --- Private keys and certificates with private parts ---
+*.pem
+*.key
+*.p12
+*.pfx
+
+# --- Firebase CLI local state and debug logs (may contain tokens) ---
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+database-debug.log
+
+# --- OS / editor clutter ---
+.DS_Store
+Thumbs.db

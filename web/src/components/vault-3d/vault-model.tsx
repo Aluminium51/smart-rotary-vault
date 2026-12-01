@@ -4,9 +4,11 @@ import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import type { Group } from "three";
 import { nextDialAngle } from "@/lib/dial-motion";
-import type { VaultTelemetry } from "@/types/vault";
+import type { VaultView } from "@/types/vault";
 
-export function VaultModel({ telemetry, reducedMotion }: { telemetry: VaultTelemetry; reducedMotion: boolean }) {
+/* The 3D dial follows the live dial number (owner decision 2026-12-01),
+ * turning the short way in the reported direction. */
+export function VaultModel({ telemetry, reducedMotion }: { telemetry: VaultView; reducedMotion: boolean }) {
   const door = useRef<Group>(null);
   const dial = useRef<Group>(null);
   const previous = useRef({ position: telemetry.position, angle: telemetry.position * 3.6 });

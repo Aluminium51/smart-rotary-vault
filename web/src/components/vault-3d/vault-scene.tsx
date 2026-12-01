@@ -4,14 +4,14 @@ import { useEffect, useRef, type ComponentRef } from "react";
 import { OrbitControls } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Vector3 } from "three";
-import type { VaultTelemetry } from "@/types/vault";
+import type { VaultView } from "@/types/vault";
 import { VaultModel } from "./vault-model";
 
 const home = new Vector3(4.4, 2.5, 5.5);
 const center = new Vector3(0, 0, 0);
 
 export function VaultScene({ telemetry, reducedMotion, resetKey, onContextLost }: {
-  telemetry: VaultTelemetry;
+  telemetry: VaultView;
   reducedMotion: boolean;
   resetKey: number;
   onContextLost: () => void;

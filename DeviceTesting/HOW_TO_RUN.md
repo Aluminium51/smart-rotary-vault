@@ -191,5 +191,5 @@ pio run -t clean        :: ลบ build เก่า
 | UART STM32 ↔ ESP32 | ✅ ผ่าน |
 | ESP32 Wi-Fi (W1) | 🟡 กำลังทดสอบ |
 | ESP32 HTTPS/TLS → Firebase (W2) | 🟡 รอ host ของ Firebase |
-| KY-019 relay | ⏸ รอทีมยืนยันการใช้งาน |
+| SG90 servo (กลไกล็อก) | ⏸ ยังไม่ได้ทดสอบ |
 | อ่าน/เขียน Firebase แบบยืนยันตัวตน | ⏸ รอกำหนด auth + schema (`docs/ARCHITECTURE.md`) |
