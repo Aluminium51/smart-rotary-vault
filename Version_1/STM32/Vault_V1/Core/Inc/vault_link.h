@@ -10,7 +10,6 @@
 typedef enum
 {
   CMD_LOCKOUT,
-  CMD_SILENCE,
   CMD_SET_CODE   /* $CMD,<id>,CODE,<current a-b-c>,<new a-b-c> */
 } LinkCommandKind;
 
@@ -27,7 +26,6 @@ typedef struct
   const char *state;
   uint8_t failed;
   bool alarm;
-  bool silenced;
   uint8_t entry_count;
   uint32_t remaining_s;
 } LinkStatus;

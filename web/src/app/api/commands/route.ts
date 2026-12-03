@@ -1,6 +1,6 @@
 /* POST /api/commands — the only way to create a remote command.
  * 1. Verify the Firebase ID token and that the user is listed in /admins.
- * 2. Validate the request (lockout | silence | code; there is no unlock).
+ * 2. Validate the request (lockout | code; there is no unlock or silence).
  * 3. Refuse when the vault is offline or another command is still open.
  * 4. Record a uniquely identified, expiring command for the ESP32 to pick up.
  *    For "code", the current/new codes go ONLY to deviceSecrets/<vault>/<id>,

@@ -58,7 +58,6 @@ struct DeviceStatus {
   char state[12] = "UNKNOWN";
   int failed = 0;
   int alarm = 0;
-  int silenced = 0;
   int entry = 0;
   long remaining = 0;
 };
@@ -94,7 +93,7 @@ static size_t eventCount = 0;
 struct ActiveCommand {
   bool active = false;
   char id[kCmdIdMax + 1] = "";
-  char kind[10] = "";  // LOCKOUT | SILENCE
+  char kind[10] = "";  // LOCKOUT | CODE
   uint32_t sentMs = 0;
 };
 static ActiveCommand cmd;
@@ -189,28 +188,27 @@ static char *unframe(char *line) {
 
 // ---------------------------------------------------------------- STM32 -> gateway
 static void handleStatus(char *payload) {
-  // ST,<state>,<failed>,<alarm>,<silenced>,<entry>,<remaining_s>
-  char *f[7] = {nullptr};
+  // ST,<state>,<failed>,<alarm>,<entry>,<remaining_s>
+  char *f[6] = {nullptr};
   int n = 0;
-  for (char *p = strtok(payload, ","); p && n < 7; p = strtok(nullptr, ",")) f[n++] = p;
-  if (n != 7) return;
+  for (char *p = strtok(payload, ","); p && n < 6; p = strtok(nullptr, ",")) f[n++] = p;
+  if (n != 6) return;
   DeviceStatus next;
   next.valid = true;
   snprintf(next.state, sizeof(next.state), "%s", f[1]);
   next.failed = atoi(f[2]);
   next.alarm = atoi(f[3]);
-  next.silenced = atoi(f[4]);
-  next.entry = atoi(f[5]);
-  next.remaining = atol(f[6]);
+  next.entry = atoi(f[4]);
+  next.remaining = atol(f[5]);
   // remaining counts down every second during a lockout; push it on each
   // heartbeat only, not as a "change", to keep database writes low.
   bool changed = !dev.valid || strcmp(next.state, dev.state) != 0 || next.failed != dev.failed ||
-                 next.alarm != dev.alarm || next.silenced != dev.silenced || next.entry != dev.entry;
+                 next.alarm != dev.alarm || next.entry != dev.entry;
   dev = next;
   if (changed) {
     statusDirty = true;
-    Serial.printf("[STM32] state=%s failed=%d alarm=%d silenced=%d entry=%d remaining=%ld\n", dev.state,
-                  dev.failed, dev.alarm, dev.silenced, dev.entry, dev.remaining);
+    Serial.printf("[STM32] state=%s failed=%d alarm=%d entry=%d remaining=%ld\n", dev.state, dev.failed,
+                  dev.alarm, dev.entry, dev.remaining);
   }
 }
 
@@ -436,7 +434,6 @@ static bool putStatus() {
   doc["state"] = known ? dev.state : "UNKNOWN";
   doc["failed"] = known ? dev.failed : 0;
   doc["alarm"] = known && dev.alarm != 0;
-  doc["silenced"] = known && dev.silenced != 0;
   doc["entry"] = known ? dev.entry : 0;
   doc["remaining"] = known ? dev.remaining : 0;
   doc["stm32"] = linkUp ? "up" : "down";
@@ -571,7 +568,6 @@ static void pollCommands() {
   char id[kCmdIdMax + 1];
   snprintf(id, sizeof(id), "%s", bestId);
   const char *stmKind = strcmp(bestKind, "lockout") == 0   ? "LOCKOUT"
-                        : strcmp(bestKind, "silence") == 0 ? "SILENCE"
                         : strcmp(bestKind, "code") == 0    ? "CODE"
                                                            : nullptr;
   bool isCode = stmKind && strcmp(stmKind, "CODE") == 0;
@@ -729,9 +725,9 @@ static void pollConsole() {
       buf[len] = '\0';
       len = 0;
       if (strcmp(buf, "status") == 0) {
-        Serial.printf("[STATUS] wifi=%s cloud=%s stm32=%s state=%s failed=%d alarm=%d silenced=%d entry=%d events_queued=%u\n",
+        Serial.printf("[STATUS] wifi=%s cloud=%s stm32=%s state=%s failed=%d alarm=%d entry=%d events_queued=%u\n",
                       WiFi.status() == WL_CONNECTED ? "UP" : "DOWN", idToken.length() ? "SIGNED_IN" : "NO_TOKEN",
-                      linkUp ? "UP" : "DOWN", dev.state, dev.failed, dev.alarm, dev.silenced, dev.entry,
+                      linkUp ? "UP" : "DOWN", dev.state, dev.failed, dev.alarm, dev.entry,
                       (unsigned)eventCount);
       } else {
         Serial.println("Commands: status   (remote commands come from the web dashboard)");

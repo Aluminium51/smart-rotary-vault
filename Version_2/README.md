@@ -26,10 +26,10 @@ Version 2 connects the vault to the **web dashboard** through **Firebase**.
 
 ## 1. What You Get
 
-- **Live status** on the dashboard: LOCKED / ENTERING / UNLOCKED / LOCKOUT / ALARM, failed attempts, lockout countdown, siren silenced or not, Wi-Fi signal.
+- **Live status** on the dashboard: LOCKED / ENTERING / UNLOCKED / LOCKOUT / ALARM, failed attempts, lockout countdown, Wi-Fi signal.
 - **OFFLINE detection**: no gateway update for 30 s → `OFFLINE`; ESP32 up but STM32 silent → `Controller offline`.
 - **Live event history** (latest 300), with filters: tamper, wrong codes, unlocks, lockouts, link losses…
-- **Remote commands** from the web: **Request lockout** and **Silence alarm**. Each one:
+- **Remote commands** from the web: **Request lockout** and **Change code**. There is no remote silence: an alarm is cleared only at the vault (code, or its RESET button). Each command:
   - needs a confirmation click and an **administrator** account,
   - is created **only by the server** (`/api/commands`), never by the browser,
   - has a unique ID, expires after 30 s, and is stored with who requested it (audit trail),
@@ -178,7 +178,7 @@ Other commands (run in `web/`): `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm tes
    [WIFI] connected, IP 192.168.x.x, RSSI -48 dBm
    [AUTH] device signed in
    [LINK] STM32 link UP
-   [STM32] state=LOCKED failed=0 alarm=0 silenced=0 entry=0 remaining=0
+   [STM32] state=LOCKED failed=0 alarm=0 entry=0 remaining=0
    [CLOUD] online - status published
    ```
    Type `status` + Enter in the monitor at any time.
@@ -205,7 +205,7 @@ Other commands (run in `web/`): `pnpm lint`, `pnpm exec tsc --noEmit`, `pnpm tes
 | C4 | Press the knob | `LOCKED`, event `Vault secured` | ☐ |
 | C5 | 3 wrong codes | `LOCKOUT`, countdown, events `Access denied` ×3 + `Access lockout` | ☐ |
 | C6 | Shake the KY-002 | Red **TAMPER DETECTED** banner, `ALARM`, event `Tamper detected` | ☐ |
-| C7 | **Silence alarm** → confirm | `COMMAND PENDING` → `SENT TO DEVICE` → `EXECUTED`; siren stops; banner says *Siren silenced* | ☐ |
+| C7 | During the alarm, press the Nucleo's RESET button | Siren stops, `LOCKED`, event *Alarm cleared by reset* | ☐ |
 | C8 | Clear the alarm with the code at the vault | `LOCKED`, event `Alarm cleared` | ☐ |
 | C9 | **Request lockout** → confirm | `EXECUTED`, status `LOCKOUT`, 300 s countdown, servo locked | ☐ |
 | C10 | Unplug the ESP32 | After ≤ 30 s: `OFFLINE`, buttons disabled | ☐ |
@@ -226,7 +226,7 @@ admins/{uid}: true                         ← set by hand in the console
 devices/{uid}: "vault-01"                  ← set by hand in the console
 deviceSecrets/vault-01/{commandId}: { current, next, expiresAt }   ← code change only, device-only, deleted after use
 vaults/vault-01/
-  status:   { state, failed, alarm, silenced, entry, remaining, stm32, rssi, updatedAt }
+  status:   { state, failed, alarm, entry, remaining, stm32, rssi, updatedAt }
   dial:     { position, direction, updatedAt }   ← live dial (CW | CCW | IDLE)
   vibration: { threshold, windowMs, periodMs, samples[1-8], at }   ← latest non-zero 1 s batch for the tamper graph
   events/{pushId}:   { name, at }
@@ -240,7 +240,7 @@ vaults/vault-01/
 | `status.stm32` | `up` / `down` (UART link as seen by the ESP32) |
 | `status.updatedAt`, `events.at`, `commands.createdAt` | server timestamps (ms) |
 | `events.name` | the STM32 event names from [UART_PROTOCOL.md](../Version_1/UART_PROTOCOL.md) plus `GATEWAY_ONLINE`, `STM32_LINK_LOST`, `STM32_LINK_UP` |
-| `commands.kind` | `lockout`, `silence`, `code` (the record never contains codes) |
+| `commands.kind` | `lockout`, `code` (the record never contains codes) |
 | `commands.status` | `pending` → `acknowledged` → `executed` / `rejected` / `failed` |
 | `commands.reason` | STM32 reason (`OK`, `NOT_IN_ALARM`, `IN_ALARM`, `ALREADY_LOCKOUT`, `NOT_LOCKED`, `WRONG_CODE`, `STORE_FAILED`) or gateway reason (`EXPIRED`, `DEVICE_OFFLINE`, `NO_ACK`, `NO_PAYLOAD`) |
 

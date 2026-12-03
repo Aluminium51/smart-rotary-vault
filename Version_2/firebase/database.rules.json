@@ -24,11 +24,10 @@
 
         "status": {
           ".write": "auth != null && root.child('devices').child(auth.uid).val() === $vaultId",
-          ".validate": "newData.hasChildren(['state', 'failed', 'alarm', 'silenced', 'entry', 'remaining', 'stm32', 'updatedAt'])",
+          ".validate": "newData.hasChildren(['state', 'failed', 'alarm', 'entry', 'remaining', 'stm32', 'updatedAt'])",
           "state": { ".validate": "newData.isString() && newData.val().matches(/^(UNKNOWN|LOCKED|ENTERING|UNLOCKED|LOCKOUT|ALARM)$/)" },
           "failed": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9" },
           "alarm": { ".validate": "newData.isBoolean()" },
-          "silenced": { ".validate": "newData.isBoolean()" },
           "entry": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 9" },
           "remaining": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 86400" },
           "stm32": { ".validate": "newData.isString() && newData.val().matches(/^(up|down)$/)" },

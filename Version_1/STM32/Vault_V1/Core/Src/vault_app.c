@@ -2,7 +2,7 @@
  *
  * States: BOOT -> LOCKED <-> ENTERING -> UNLOCKED, LOCKOUT, ALARM.
  * The STM32 is the only authority on the physical vault. Remote commands
- * (LOCKOUT, SILENCE) are requests: each is executed or rejected here and
+ * (LOCKOUT, CODE) are requests: each is executed or rejected here and
  * answered with an ACK. There is no remote unlock. */
 #include "vault_app.h"
 
@@ -62,7 +62,6 @@ typedef struct
   uint32_t lockout_ms;
   bool     lockout_remote;
 
-  bool     alarm_silenced;
   bool     alarm_blocked;
   uint32_t alarm_block_start;
 
@@ -247,7 +246,6 @@ static void start_alarm(uint32_t now, const char *event_name)
 {
   servo(true, now);
   entry_reset();
-  v.alarm_silenced = false;
   /* Already at the attempt limit (from LOCKOUT, or restored after a reset):
    * keep the knob blocked so a reset never gives extra guesses. */
   v.alarm_blocked = (v.failed >= VAULT_MAX_ATTEMPTS);
@@ -391,8 +389,14 @@ static void step_state(int32_t steps, bool press, bool tamper, uint32_t now)
 
     case ST_UNLOCKED:
       /* Tamper is ignored: opening the door and the servo cause vibration.
-       * Turning is ignored. Any press, or the auto-relock timer, locks. */
-      if (press || ((now - v.unlocked_tick) >= VAULT_AUTO_RELOCK_MS))
+       * Turning is ignored. A press locks; so does the auto-relock timer
+       * if enabled (VAULT_AUTO_RELOCK_MS > 0). */
+#if VAULT_AUTO_RELOCK_MS > 0U
+      bool auto_relock = (now - v.unlocked_tick) >= VAULT_AUTO_RELOCK_MS;
+#else
+      bool auto_relock = false;  /* auto-relock OFF: knob press only */
+#endif
+      if (press || auto_relock)
       {
         servo(true, now);
         Hw_BuzzerPlay(TONE_LOCK);
@@ -416,13 +420,8 @@ static void step_state(int32_t steps, bool press, bool tamper, uint32_t now)
       break;
 
     case ST_ALARM:
-      if (tamper && v.alarm_silenced)
-      {
-        v.alarm_silenced = false;  /* new attack re-sounds a silenced alarm */
-        Hw_BuzzerSetAlarm(true);
-        v.status_dirty = true;
-        event("TAMPER");
-      }
+      /* Siren keeps sounding; more tamper changes nothing. Cleared only by
+       * the correct code here, or by the RESET button (see Vault_Init). */
       if (v.alarm_blocked)
       {
         if ((now - v.alarm_block_start) >= VAULT_ALARM_BLOCK_MS)
@@ -533,24 +532,6 @@ static void handle_command(const LinkCommand *cmd, uint32_t now)
       executed = true;
     }
   }
-  else /* CMD_SILENCE */
-  {
-    if (v.state == ST_ALARM)
-    {
-      if (!v.alarm_silenced)
-      {
-        v.alarm_silenced = true;
-        Hw_BuzzerSetAlarm(false);
-        v.status_dirty = true;
-        event("ALARM_SILENCED");
-      }
-      executed = true;
-    }
-    else
-    {
-      reason = "NOT_IN_ALARM";
-    }
-  }
 
   CmdRecord *rec = &v.recent[v.recent_next];
   v.recent_next = (v.recent_next + 1U) % RECENT_CMDS;
@@ -574,7 +555,6 @@ static void report_status(uint32_t now)
   s.state = k_state_names[v.state];
   s.failed = v.failed;
   s.alarm = (v.state == ST_ALARM);
-  s.silenced = v.alarm_silenced && (v.state == ST_ALARM);
   s.entry_count = v.entry_count;
   s.remaining_s = remaining_s(now);
   Link_SendStatus(&s);
@@ -677,15 +657,20 @@ void Vault_Init(void)
   switch (saved.kind)
   {
     case PERSIST_ALARM:
-      /* The alarm survives a reset, but the RESET button silences it:
-       * still ALARM (locked, LED fast blink, code needed to clear), no sound.
-       * A new tamper re-sounds it (see ST_ALARM in step_state). */
-      start_alarm(now, "ALARM_RESTORED");
-      v.alarm_silenced = true;
-      Hw_BuzzerSetAlarm(false);
-      v.status_dirty = true;
-      printf("[VAULT] alarm restored SILENCED by reset - new tamper re-sounds it\r\n");
-      event("ALARM_SILENCED");
+      /* Owner decision 2026-12-03: the RESET button clears an alarm.
+       * Recorded as ALARM_RESET so the web history shows it happened.
+       * The wrong-code count is kept (3 -> lockout as usual). */
+      printf("[VAULT] alarm cleared by reset\r\n");
+      event("ALARM_RESET");
+      if (v.failed >= VAULT_MAX_ATTEMPTS)
+      {
+        start_lockout(false, now, "LOCKOUT_RESTORED");
+      }
+      else
+      {
+        go(ST_LOCKED);
+        persist();
+      }
       break;
     case PERSIST_LOCKOUT_REMOTE:
       start_lockout(true, now, "LOCKOUT_RESTORED");
@@ -732,7 +717,7 @@ void Vault_Loop(void)
   if (Link_Poll(&cmd))
   {
     printf("[VAULT] command %s %s\r\n", cmd.id,
-           (cmd.kind == CMD_LOCKOUT) ? "LOCKOUT" : (cmd.kind == CMD_SILENCE) ? "SILENCE" : "CODE");
+           (cmd.kind == CMD_LOCKOUT) ? "LOCKOUT" : "CODE");
     handle_command(&cmd, HAL_GetTick());
     memset(&cmd, 0, sizeof(cmd));  /* wipe codes from RAM */
   }

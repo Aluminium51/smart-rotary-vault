@@ -50,7 +50,7 @@ If it says `restored failed=… kind=…` with non-zero numbers, do the Full chi
 | 1.5 | Turn to **5** → press | `number 2/3 entered` | ☐ |
 | 1.6 | Turn to **30** → press | Two beeps, **servo turns**. COM3: `[SERVO] UNLOCK (1500 us)`, servo swings **90°**, `ENTERING -> UNLOCKED`, `event UNLOCK_OK`. ESP32: `[EVENT] UNLOCK_OK` | ☐ |
 | 1.7 | **Press** the knob once | Click, **servo turns back**. COM3: `[SERVO] LOCK (500 us)`, `UNLOCKED -> LOCKED`, `event RELOCKED` | ☐ |
-| 1.8 | Unlock again (12-5-30), then **don't touch anything for 20 s** | After 15 s: servo turns back by itself, `event RELOCKED` | ☐ |
+| 1.8 | Unlock again (12-5-30), then **don't touch anything for 30 s** | Stays UNLOCKED (auto-lock is off). Then press the knob → locks | ☐ |
 
 **If 1.7 or 1.8 prints `[SERVO] LOCK (500 us)` but the servo does not move**, the firmware is working and the problem is the servo: power, common GND, or the angle. Try `VAULT_SERVO_LOCK_DEG 10U` in `vault_config.h`, then rebuild.
 
@@ -77,8 +77,8 @@ If it says `restored failed=… kind=…` with non-zero numbers, do the Full chi
 | 3.1 | Vault LOCKED. **Tap or shake the KY-002** | Siren, LED **fast blink**. COM3: `[TAMPER] detected`, `LOCKED -> ALARM`, `event TAMPER` | ☐ |
 | 3.2 | Press the knob without turning | `[VAULT] alarm - turn the knob to enter the code` (ignored) | ☐ |
 | 3.3 | Enter a wrong code | Error beep, `AUTH_FAIL`, siren continues | ☐ |
-| 3.4 | Press **RESET** | After boot: `event ALARM_RESTORED`, `alarm restored SILENCED by reset`. **No sound**, LED still fast blink, ESP32 status `alarm=1 silenced=1` | ☐ |
-| 3.4b | Shake the KY-002 | Siren plays again, `event TAMPER`, `silenced=0` | ☐ |
+| 3.4 | Press **RESET** | After boot: `alarm cleared by reset`, `event ALARM_RESET`, `BOOT -> LOCKED`. Siren off, LED off | ☐ |
+| 3.4b | Shake the KY-002 again | New alarm (siren) | ☐ |
 | 3.5 | Enter **12-5-30** | `event ALARM_CLEARED`, `ALARM -> LOCKED`. Siren stops. **Servo stays locked** | ☐ |
 | 3.6 | Enter 12-5-30 again | Now it unlocks → press to relock | ☐ |
 | 3.7 | Unlock, then shake the KY-002 while UNLOCKED | No alarm (ignored while open) | ☐ |
@@ -93,9 +93,6 @@ Type each command and press **Enter**.
 | # | Do | Expected | Pass |
 |---|---|---|---|
 | 4.1 | `status` | `[STATUS] link=UP state=LOCKED ...` | ☐ |
-| 4.2 | `silence` while LOCKED | `[CMD] SILENCE C-xxxxxxxx -> REJECTED (NOT_IN_ALARM)` | ☐ |
-| 4.3 | Shake KY-002 → alarm. Then `silence` | `-> EXECUTED (OK)`. Siren stops, LED **still fast blink**, `event ALARM_SILENCED`, status `silenced=1` | ☐ |
-| 4.4 | Shake KY-002 again | Siren starts again, `event TAMPER`, `silenced=0` | ☐ |
 | 4.5 | `lockout` during the alarm | `-> REJECTED (IN_ALARM)` | ☐ |
 | 4.6 | Clear the alarm with 12-5-30. Then `lockout` | `-> EXECUTED (OK)`, `event REMOTE_LOCKOUT`, status `remaining=300s` | ☐ |
 | 4.7 | `lockout` again | `-> REJECTED (ALREADY_LOCKOUT)` | ☐ |
@@ -110,7 +107,7 @@ Type each command and press **Enter**.
 | 5.1 | Unplug the PA9 → GPIO18 wire for 15 s | ESP32: `[BRIDGE] STM32 link LOST (no status for 12 s)` | ☐ |
 | 5.2 | Type `lockout` while the link is lost | `[CMD] STM32 offline - command NOT sent` | ☐ |
 | 5.3 | Plug the wire back | `[BRIDGE] STM32 link UP` within 5 s | ☐ |
-| 5.4 | Unplug PA10 → GPIO17, type `silence` | After 5 s: `TIMEOUT: no answer. Result UNKNOWN` | ☐ |
+| 5.4 | Unplug PA10 → GPIO17, send a lockout | After 5 s: `TIMEOUT: no answer. Result UNKNOWN` | ☐ |
 | 5.5 | The vault keeps working with the ESP32 unplugged | Code entry, lockout and alarm all still work | ☐ |
 
 ---

@@ -30,7 +30,7 @@ $<payload>*<checksum>\n
 Sent on **every change** and as a **heartbeat every 5 s**. If the ESP32 hears nothing for 12 s, it treats the STM32 as offline.
 
 ```text
-ST,<state>,<failed>,<alarm>,<silenced>,<entry>,<remaining_s>
+ST,<state>,<failed>,<alarm>,<entry>,<remaining_s>
 ```
 
 | Field | Values | Meaning |
@@ -38,7 +38,6 @@ ST,<state>,<failed>,<alarm>,<silenced>,<entry>,<remaining_s>
 | `state` | `LOCKED`, `ENTERING`, `UNLOCKED`, `LOCKOUT`, `ALARM` | Current state |
 | `failed` | 0–3 | Wrong codes in a row |
 | `alarm` | 0 / 1 | 1 while in `ALARM` |
-| `silenced` | 0 / 1 | 1 if the alarm sound was silenced remotely |
 | `entry` | 0–3 | How many numbers have been entered so far. **Never the numbers themselves.** |
 | `remaining_s` | seconds | Time left in a lockout or a blocked knob, otherwise 0 |
 
@@ -84,14 +83,13 @@ EV,<name>
 | `ENTRY_TIMEOUT` | Entry dropped after 10 s without input |
 | `UNLOCK_OK` | Correct code, vault unlocked |
 | `AUTH_FAIL` | Wrong code |
-| `RELOCKED` | Vault locked again (knob press or auto-relock) |
+| `RELOCKED` | Vault locked again (knob press; auto-relock only if enabled in `vault_config.h`) |
 | `LOCKOUT_START` | 3 wrong codes → 60 s lockout |
 | `REMOTE_LOCKOUT` | Remote `LOCKOUT` command executed → 5 min lockout |
 | `LOCKOUT_RESTORED` | Lockout restored from flash after a reset |
 | `LOCKOUT_END` | Lockout finished |
-| `TAMPER` | Tamper detected (alarm on, or re-sounded after silence) |
-| `ALARM_RESTORED` | Alarm restored from flash after a reset (followed by `ALARM_SILENCED`: a reset silences the sound) |
-| `ALARM_SILENCED` | Alarm sound stopped by remote `SILENCE` or by a reset |
+| `TAMPER` | Tamper detected (alarm on) |
+| `ALARM_RESET` | RESET was pressed during an alarm: alarm cleared, vault LOCKED (owner decision 2026-12-03) |
 | `ALARM_CLEARED` | Correct code entered during alarm; alarm off, still locked |
 | `ENTRY_BLOCKED` | 3 wrong codes during alarm; knob blocked 60 s |
 | `ENTRY_UNBLOCKED` | Knob block finished |
@@ -108,7 +106,6 @@ ACK,<command_id>,<EXECUTED|REJECTED>,<reason>
 | `OK` | Executed |
 | `ALREADY_LOCKOUT` | `LOCKOUT` rejected: already in lockout |
 | `IN_ALARM` | `LOCKOUT` rejected: vault is in alarm (already locked) |
-| `NOT_IN_ALARM` | `SILENCE` rejected: no alarm |
 | `BUSY` | Rejected during boot |
 | `NOT_LOCKED` | `CODE` rejected: vault not in `LOCKED` |
 | `WRONG_CODE` | `CODE` rejected: current code wrong (counted as a failed attempt; 3 → lockout) |
@@ -119,7 +116,7 @@ ACK,<command_id>,<EXECUTED|REJECTED>,<reason>
 ### `CMD` — Command request
 
 ```text
-CMD,<command_id>,<LOCKOUT|SILENCE>
+CMD,<command_id>,LOCKOUT
 CMD,<command_id>,CODE,<current a-b-c>,<new a-b-c>
 ```
 
@@ -133,14 +130,14 @@ CMD,<command_id>,CODE,<current a-b-c>,<new a-b-c>
 ## 5. Examples
 
 ```text
-STM32 -> ESP32   $ST,LOCKED,0,0,0,0,0*3D
+STM32 -> ESP32   $ST,LOCKED,0,0,0,0*21
 STM32 -> ESP32   $EV,UNLOCK_OK*74
 STM32 -> ESP32   $EV,TAMPER*20
 
 ESP32 -> STM32   $CMD,C-1A2B3C4D,LOCKOUT*61
 STM32 -> ESP32   $ACK,C-1A2B3C4D,EXECUTED,OK*14
-STM32 -> ESP32   $ST,LOCKOUT,0,0,0,0,300*71
+STM32 -> ESP32   $ST,LOCKOUT,0,0,0,300*6D
 
-ESP32 -> STM32   $CMD,C-55AA0F01,SILENCE*08
-STM32 -> ESP32   $ACK,C-55AA0F01,REJECTED,NOT_IN_ALARM*73
+ESP32 -> STM32   $CMD,C-55AA0F01,LOCKOUT*16
+STM32 -> ESP32   $ACK,C-55AA0F01,REJECTED,ALREADY_LOCKOUT*2E
 ```

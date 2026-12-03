@@ -24,7 +24,7 @@ const commandColor: Record<CommandStatus, string> = {
 const commandLabel: Record<CommandStatus, string> = {
   pending: "COMMAND PENDING", acknowledged: "SENT TO DEVICE", executed: "EXECUTED", rejected: "REJECTED", failed: "FAILED",
 };
-const kindLabel: Record<CommandKind, string> = { lockout: "Remote lockout", silence: "Alarm silence", code: "Code change" };
+const kindLabel: Record<CommandKind, string> = { lockout: "Remote lockout", code: "Code change" };
 const dateTime = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Bangkok", dateStyle: "medium", timeStyle: "medium" });
 const VaultViewer = dynamic(() => import("@/components/vault-3d/vault-viewer"), { ssr: false, loading: () => <div role="status" className="flex h-[280px] items-center justify-center text-xs text-muted">Loading 3D viewer…</div> });
 
@@ -36,11 +36,9 @@ function advisoryFor(status: VaultStatus | null, online: boolean): string {
       : "Device offline. Displayed state may be stale.";
   }
   switch (status.state) {
-    case "ALARM": return status.silenced
-      ? "Tamper alarm active, siren silenced. Enter the code at the vault to clear it."
-      : "Tamper alarm active. Inspect the vault locally.";
+    case "ALARM": return "Tamper alarm active. Inspect the vault; enter the code at the vault (or press its RESET button) to clear it.";
     case "LOCKOUT": return `Access locked out. Knob disabled for ${status.remainingS} s.`;
-    case "UNLOCKED": return "Vault unlocked locally. It relocks on knob press or after 15 s.";
+    case "UNLOCKED": return "Vault unlocked locally. It stays open until the knob is pressed (or a remote lockout).";
     case "ENTERING": return `Local code entry in progress (${status.entry} of 3 numbers).`;
     default: return status.failed > 0 ? `${status.failed} failed attempt(s) since last success.` : "No active security warnings.";
   }
@@ -49,7 +47,7 @@ function advisoryFor(status: VaultStatus | null, online: boolean): string {
 export function Dashboard() {
   const { auth } = useAuth();
   const { status, dial, events, commands, now, loading, error } = useVaultData();
-  const [confirm, setConfirm] = useState<"lockout" | "silence" | null>(null);
+  const [confirm, setConfirm] = useState<"lockout" | null>(null);
   const [sending, setSending] = useState(false);
   const [requestError, setRequestError] = useState<string | null>(null);
 
@@ -61,7 +59,6 @@ export function Dashboard() {
   const [latestCommand, ...olderCommands] = commands;
   const commandOpen = commands.some((command) => isOpen(command.status));
   const lockoutAllowed = online && (state === "LOCKED" || state === "ENTERING" || state === "UNLOCKED");
-  const silenceAllowed = alarm && !status?.silenced;
   const recentEvents = events.slice(0, 5);
 
   async function sendCommand() {
@@ -92,9 +89,9 @@ export function Dashboard() {
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <h2 className="text-base font-medium uppercase tracking-[.06em] text-danger">Tamper detected</h2>
-            <span className="text-[.65rem] uppercase tracking-[.1em] text-muted">Critical / {status?.silenced ? "Siren silenced" : "Siren active"}</span>
+            <span className="text-[.65rem] uppercase tracking-[.1em] text-muted">Critical / Siren active</span>
           </div>
-          <p className="mt-2 text-xs leading-6">Impact sensor triggered. Inspect the vault locally. Silencing stops the siren only; the alarm stays active until the code is entered at the vault.</p>
+          <p className="mt-2 text-xs leading-6">Impact sensor triggered. Inspect the vault locally. The alarm and siren stop only when the code is entered at the vault or its RESET button is pressed.</p>
         </div>
       </div>}
 
@@ -140,7 +137,7 @@ export function Dashboard() {
               <div>
                 <p className="technical-label">Tamper sensor</p>
                 <p className={`mt-4 text-sm uppercase ${alarm ? "text-danger" : online ? "text-success" : "text-muted"}`}>
-                  {!online ? "Unknown" : alarm ? (status?.silenced ? "ALARM / SILENCED" : "TAMPER DETECTED") : "Normal"}
+                  {!online ? "Unknown" : alarm ? "TAMPER DETECTED" : "Normal"}
                 </p>
               </div>
             </div>
@@ -176,16 +173,12 @@ export function Dashboard() {
               disabled={!lockoutAllowed || commandOpen || sending} onClick={() => setConfirm("lockout")}>
               Request lockout
             </Button>
-            <Button variant="outline" className="h-11 border-white/25 bg-elevated px-4 text-xs hover:bg-white/10"
-              disabled={!silenceAllowed || commandOpen || sending} onClick={() => setConfirm("silence")}>
-              Silence alarm
-            </Button>
           </div>
           <p className="mt-3 text-xs text-muted">
             {!online ? "Commands unavailable while the device is offline."
               : commandOpen || sending ? "Waiting for the device to answer the current command."
-                : alarm ? (status?.silenced ? "Siren already silenced. Clear the alarm with the code at the vault." : "Silence stops the siren; it does not clear the alarm.")
-                  : state === "LOCKOUT" ? "Vault already locked out." : "Alarm silence is available only during an active alarm."}
+                : state === "LOCKOUT" ? "Vault already locked out."
+                  : alarm ? "Lockout is not needed during an alarm: the vault is already locked." : "Locks the vault and blocks the knob for 5 minutes."}
           </p>
           {requestError && <p role="alert" className="mt-3 border-l-2 border-danger pl-3 text-xs text-danger">{requestError}</p>}
           <div aria-live="polite" aria-atomic="true" className="mt-4 border-t hairline pt-4">
@@ -230,11 +223,9 @@ export function Dashboard() {
       <Dialog open={confirm !== null} onOpenChange={(open) => { if (!open) setConfirm(null); }}>
         <DialogContent className="max-w-md gap-5 bg-surface p-6" showCloseButton={false}>
           <DialogHeader>
-            <DialogTitle className="text-base uppercase">Confirm {confirm === "lockout" ? "remote lockout" : "alarm silence"}</DialogTitle>
+            <DialogTitle className="text-base uppercase">Confirm remote lockout</DialogTitle>
             <DialogDescription className="mt-2 leading-6">
-              {confirm === "lockout"
-                ? "The vault will lock (if open) and ignore the knob for 5 minutes. This is recorded with your account."
-                : "The siren will stop. The alarm stays active until the code is entered at the vault. This is recorded with your account."}
+              The vault will lock (if open) and ignore the knob for 5 minutes. This is recorded with your account.
               {" "}The result is shown only after the vault confirms it.
             </DialogDescription>
           </DialogHeader>

@@ -9,7 +9,7 @@ import { COMMAND_GRACE_MS, STATUS_STALE_MS } from "./vault-constants.ts";
 
 const DEVICE_STATES: readonly DeviceState[] = ["UNKNOWN", "LOCKED", "ENTERING", "UNLOCKED", "LOCKOUT", "ALARM"];
 const COMMAND_STATUSES: readonly CommandStatus[] = ["pending", "acknowledged", "executed", "rejected", "failed"];
-const COMMAND_KINDS: readonly CommandKind[] = ["lockout", "silence", "code"];
+const COMMAND_KINDS: readonly CommandKind[] = ["lockout", "code"];
 const EVENT_NAME = /^[A-Z0-9_]{1,32}$/;
 const SAFE_ID = /^[A-Za-z0-9_-]{1,40}$/;
 
@@ -39,13 +39,12 @@ export function parseStatus(raw: unknown): VaultStatus | null {
   const remainingS = intInRange(raw.remaining, 0, 86_400);
   const updatedAt = timestamp(raw.updatedAt);
   if (state === null || failed === null || entry === null || remainingS === null || updatedAt === null) return null;
-  if (typeof raw.alarm !== "boolean" || typeof raw.silenced !== "boolean") return null;
+  if (typeof raw.alarm !== "boolean") return null;
   if (raw.stm32 !== "up" && raw.stm32 !== "down") return null;
   return {
     state,
     failed,
     alarm: raw.alarm,
-    silenced: raw.silenced,
     entry,
     remainingS,
     controllerLink: raw.stm32 === "up" ? "online" : "offline",
@@ -146,14 +145,15 @@ const EVENT_INFO: Record<string, EventInfo> = {
   ENTRY_TIMEOUT: { type: "authentication", severity: "info", title: "Code entry timed out", detail: "Partial entry discarded after 10 s idle. Not counted as a failure." },
   UNLOCK_OK: { type: "access", severity: "warning", title: "Vault unlocked", detail: "Correct local code. Lock moved to UNLOCK." },
   AUTH_FAIL: { type: "authentication", severity: "warning", title: "Access denied", detail: "Wrong local code entered." },
-  RELOCKED: { type: "access", severity: "info", title: "Vault secured", detail: "Lock moved to LOCK (knob press or auto-relock)." },
+  RELOCKED: { type: "access", severity: "info", title: "Vault secured", detail: "Lock moved to LOCK (knob press)." },
   LOCKOUT_START: { type: "authentication", severity: "critical", title: "Access lockout", detail: "3 wrong codes. Knob disabled for 60 s." },
   REMOTE_LOCKOUT: { type: "command", severity: "warning", title: "Remote lockout executed", detail: "Controller confirmed remote lockout (5 min)." },
   LOCKOUT_RESTORED: { type: "authentication", severity: "warning", title: "Lockout restored", detail: "Lockout restored from flash after a reset." },
   LOCKOUT_END: { type: "authentication", severity: "info", title: "Lockout ended", detail: "Knob enabled again." },
   TAMPER: { type: "tamper", severity: "critical", title: "Tamper detected", detail: "Vibration sensor triggered. Alarm active." },
   ALARM_RESTORED: { type: "tamper", severity: "critical", title: "Alarm restored", detail: "Alarm restored from flash after a reset." },
-  ALARM_SILENCED: { type: "command", severity: "warning", title: "Alarm sound silenced", detail: "Siren stopped (remote command or reset). Alarm remains active." },
+  ALARM_RESET: { type: "tamper", severity: "warning", title: "Alarm cleared by reset", detail: "The controller RESET button was pressed during an alarm. Alarm cleared, vault locked." },
+  ALARM_SILENCED: { type: "command", severity: "warning", title: "Alarm sound silenced", detail: "Older firmware event: siren stopped, alarm remained active." },
   ALARM_CLEARED: { type: "tamper", severity: "info", title: "Alarm cleared", detail: "Correct code entered at the vault. Vault remains locked." },
   ENTRY_BLOCKED: { type: "authentication", severity: "critical", title: "Entry blocked", detail: "3 wrong codes during alarm. Knob blocked for 60 s." },
   ENTRY_UNBLOCKED: { type: "authentication", severity: "info", title: "Entry unblocked", detail: "Knob enabled again during alarm." },
@@ -231,7 +231,7 @@ export function formatVaultCode(code: VaultCode): string {
 export function parseCommandRequest(raw: unknown): CommandRequest | null {
   if (!isRecord(raw)) return null;
   const kind = oneOf(raw.kind, COMMAND_KINDS);
-  if (kind === "lockout" || kind === "silence") return { kind };
+  if (kind === "lockout") return { kind };
   if (kind === "code") {
     const current = parseVaultCode(raw.current);
     const next = parseVaultCode(raw.next);

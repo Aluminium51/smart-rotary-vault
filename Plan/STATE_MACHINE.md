@@ -25,7 +25,7 @@ PB6 and TIM4 are unused in `DeviceTesting/STM32_Test_file/Test1/Test1.ioc`. The 
 | `ENTERING` | LOCK | Click per number | User is entering the combination. |
 | `UNLOCKED` | UNLOCK | OK tone on entry | Correct combination accepted. Door may be opened. |
 | `LOCKOUT` | LOCK | ERROR tone on entry | Too many wrong attempts, or a remote lockout. Knob input is ignored. |
-| `ALARM` | LOCK | Alarm pattern (silenced if commanded) | Tamper detected. Stays until cleared locally with the correct code. |
+| `ALARM` | LOCK | Siren | Tamper detected. Stays until the correct code is entered, or the RESET button is pressed. |
 
 ## 3. Diagram
 
@@ -42,14 +42,13 @@ stateDiagram-v2
     ENTERING --> LOCKOUT : wrong code, failed == 3 / ERROR tone
     ENTERING --> LOCKED : idle 10 s / discard numbers
 
-    UNLOCKED --> LOCKED : SW press OR 15 s auto-relock / servo LOCK
+    UNLOCKED --> LOCKED : SW press / servo LOCK
 
     LOCKOUT --> LOCKED : lockout timer expired / failed = 0
 
     LOCKED --> ALARM : tamper
     ENTERING --> ALARM : tamper
     LOCKOUT --> ALARM : tamper
-    ALARM --> ALARM : remote SILENCE / buzzer off, alarm stays
     ALARM --> ALARM : wrong code / failed++, block knob 60 s at 3
     ALARM --> LOCKED : correct code entered locally / buzzer off, failed = 0
 
@@ -70,18 +69,16 @@ stateDiagram-v2
 | 5 | `ENTERING` | SW press on 3rd number | Code wrong, `failed + 1 < 3` | ERROR tone, `failed++` (saved to flash), report `AUTH_FAIL` | `LOCKED` |
 | 6 | `ENTERING` | SW press on 3rd number | Code wrong, `failed + 1 == 3` | ERROR tone, start 60 s lockout (saved to flash), report `LOCKOUT` | `LOCKOUT` |
 | 7 | `ENTERING` | No input for 10 s | — | Discard numbers (does **not** count as a failure) | `LOCKED` |
-| 8 | `UNLOCKED` | SW press or 15 s auto-relock | — | Servo → LOCK, report `LOCKED` | `LOCKED` |
+| 8 | `UNLOCKED` | SW press | — | Servo → LOCK, report `LOCKED` | `LOCKED` |
 | 9 | `LOCKOUT` | Lockout timer expired | — | `failed = 0`, clear flash record, report `LOCKOUT_END` | `LOCKED` |
 | 10 | `LOCKED`, `ENTERING`, `LOCKOUT` | Tamper detected | Tamper not masked | Alarm on, report `TAMPER` | `ALARM` |
-| 11 | `ALARM` | Remote `SILENCE` | Command valid | Buzzer off, report `EXECUTED`. **Alarm is not cleared.** | `ALARM` |
-| 11b | `ALARM` | Tamper detected | Alarm was silenced | Buzzer on again, report `TAMPER` | `ALARM` |
-| 11c | `BOOT` | Init finished | Saved alarm in flash | Restore `ALARM` **silenced** (RESET stops the sound); report `ALARM_RESTORED`, `ALARM_SILENCED` | `ALARM` |
+| 11 | `BOOT` | Init finished | Saved alarm in flash (RESET pressed during an alarm) | Alarm cleared, report `ALARM_RESET` (owner decision 2026-12-03; there is no silenced mode) | `LOCKED` (or `LOCKOUT` if 3 failures) |
 | 12 | `ALARM` | Correct code entered locally | Knob not blocked | Buzzer off, `failed = 0`, report `ALARM_CLEARED`. Servo **stays locked**. | `LOCKED` |
 | 12b | `ALARM` | Wrong code entered locally | Knob not blocked | ERROR tone, `failed++`. At 3 failures, ignore the knob for 60 s (alarm keeps sounding). | `ALARM` |
 | 13 | `LOCKED`, `ENTERING` | Remote `LOCKOUT` | Command valid | Discard numbers, start 5 min lockout (saved to flash), report `EXECUTED` | `LOCKOUT` |
 | 14 | `UNLOCKED` | Remote `LOCKOUT` | Command valid | Servo → LOCK, then as #13 | `LOCKOUT` |
 
-Any event not listed for a state is ignored. Any remote command not allowed in the current state is **rejected** with a reason code (for example `SILENCE` while not in `ALARM`, or `LOCKOUT` while already in `LOCKOUT` or `ALARM`).
+Any event not listed for a state is ignored. Any remote command not allowed in the current state is **rejected** with a reason code (for example `LOCKOUT` while already in `LOCKOUT` or `ALARM`, or `CODE` while not `LOCKED`).
 
 ## 5. Parameters
 
@@ -96,7 +93,7 @@ All timing values are starting points to tune during hardware testing.
 | `ENTRY_TIMEOUT` | 10 s | Idle time before a partial entry is discarded. |
 | `LOCKOUT_TIME` (local) | 60 s | After 3 wrong codes. Long enough to slow guessing, short enough for a demo. |
 | `REMOTE_LOCKOUT_TIME` | 5 min | Admin-requested lockout. Ends only by timer; there is no remote "end lockout" command. |
-| `AUTO_RELOCK` | 15 s | No door sensor exists, so the latch closes on time only. |
+| `AUTO_RELOCK` | **Off** (was 15 s) | Changed 2026-12-03 by the project owner: lock only when the user presses the knob. Re-enable with `VAULT_AUTO_RELOCK_MS`. Note: an open vault stays open until someone presses the knob or sends a remote lockout. |
 | SW press | any length | Manual lock from `UNLOCKED`. Changed from a 1 s long-press after hardware testing: a single press is simpler and needs no timing. The button fires once on press-down. |
 | Tamper trigger | ≥ 3 edges within 500 ms | KY-002 is noisy. A single edge should not trigger an alarm. |
 | Tamper mask | 700 ms after each servo move | The servo's own vibration can trigger KY-002. |
@@ -105,7 +102,7 @@ All timing values are starting points to tune during hardware testing.
 
 ## 6. Remote Command Rules
 
-- Only two remote commands exist (matching `web/src/types/vault.ts`): `LOCKOUT` and `SILENCE`.
+- Remote commands (matching `web/src/types/vault.ts`): `LOCKOUT` and `CODE` (code change, needs the current code). `SILENCE` was removed on 2026-12-03.
 - **There is no remote unlock.** Unlocking is only possible with the local combination.
 - Every command carries a unique command ID. The STM32 remembers the last 8 IDs and ignores duplicates, so a repeated message cannot cause a second transition.
 - Expired commands are dropped before execution. The STM32 has no real-time clock, so the ESP32 (which has NTP time) checks expiry. Dropping a command is always the safe side, so this does not move a security decision away from the STM32.
@@ -113,7 +110,7 @@ All timing values are starting points to tune during hardware testing.
 
 ## 7. Reports Sent to the ESP32
 
-On every state change the STM32 sends: new state, failed-attempt count, tamper flag, alarm-silenced flag, and the event that caused it.
+On every state change the STM32 sends: new state, failed-attempt count, tamper flag, entry progress, and the event that caused it.
 
 **The dial position is never sent.** Watching the position in real time would reveal the combination to anyone who can read the database. While in `ENTERING`, the report only says how many numbers have been entered (for example `2/3`).
 

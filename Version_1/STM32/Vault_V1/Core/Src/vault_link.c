@@ -91,8 +91,8 @@ static void send_payload(const char *payload)
 void Link_SendStatus(const LinkStatus *s)
 {
   char payload[LINE_MAX];
-  (void)snprintf(payload, sizeof(payload), "ST,%s,%u,%u,%u,%u,%lu",
-                 s->state, s->failed, s->alarm ? 1U : 0U, s->silenced ? 1U : 0U,
+  (void)snprintf(payload, sizeof(payload), "ST,%s,%u,%u,%u,%lu",
+                 s->state, s->failed, s->alarm ? 1U : 0U,
                  s->entry_count, s->remaining_s);
   send_payload(payload);
 }
@@ -195,7 +195,7 @@ static bool parse_code(const char *s, uint8_t out[3])
   return *s == '\0';
 }
 
-/* Validates "$CMD,<id>,<LOCKOUT|SILENCE>*CS" or
+/* Validates "$CMD,<id>,LOCKOUT*CS" or
  * "$CMD,<id>,CODE,<current a-b-c>,<new a-b-c>*CS". Modifies line in place. */
 static bool parse_line(char *line, LinkCommand *out)
 {
@@ -240,10 +240,6 @@ static bool parse_line(char *line, LinkCommand *out)
   if ((count == 3U) && (strcmp(field[2], "LOCKOUT") == 0))
   {
     out->kind = CMD_LOCKOUT;
-  }
-  else if ((count == 3U) && (strcmp(field[2], "SILENCE") == 0))
-  {
-    out->kind = CMD_SILENCE;
   }
   else if ((count == 5U) && (strcmp(field[2], "CODE") == 0) &&
            parse_code(field[3], out->current_code) && parse_code(field[4], out->new_code))

@@ -43,7 +43,7 @@ export default function SettingsPage() {
       </section>
       <CodeChangeForm />
       <p className="mt-5 max-w-3xl text-xs leading-6 text-muted">
-        Physical security decisions remain on the STM32. The web console can request a lockout, an alarm silence or a code change (current code required); it can never unlock the vault.
+        Physical security decisions remain on the STM32. The web console can request a lockout or a code change (current code required); it can never unlock the vault or stop an alarm.
       </p>
     </>
   );

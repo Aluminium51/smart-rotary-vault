@@ -17,7 +17,7 @@
 #define VAULT_LOCKOUT_MS            60000U   /* after 3 wrong codes */
 #define VAULT_REMOTE_LOCKOUT_MS     300000U  /* admin LOCKOUT command (5 min) */
 #define VAULT_ALARM_BLOCK_MS        60000U   /* knob blocked after 3 wrong codes during ALARM */
-#define VAULT_AUTO_RELOCK_MS        15000U
+#define VAULT_AUTO_RELOCK_MS        0U       /* 0 = OFF: locks only on a knob press (or remote lockout). e.g. 15000U = auto-lock after 15 s */
 
 /* ---- KY-040 rotary encoder + switch ------------------------------------ */
 #define VAULT_ENC_COUNTS_PER_DETENT 4        /* measured in DeviceTesting */

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { formatVaultCode, isOnline, parseCommandRequest, parseCommands, parseDial, parseEvents, parseStatus, parseVibration, toView, vibrationPoints, vibrationSeries } from "./vault-parse.ts";
 
 const NOW = 1_800_000_000_000;
-const goodStatus = { state: "LOCKED", failed: 0, alarm: false, silenced: false, entry: 0, remaining: 0, stm32: "up", rssi: -55, updatedAt: NOW - 1000 };
+const goodStatus = { state: "LOCKED", failed: 0, alarm: false, entry: 0, remaining: 0, stm32: "up", rssi: -55, updatedAt: NOW - 1000 };
 
 test("valid status parses and is online", () => {
   const status = parseStatus(goodStatus);
@@ -58,8 +58,8 @@ test("events are validated, described, and sorted newest first", () => {
 test("unanswered commands past expiry are shown as failed, never executed", () => {
   const commands = parseCommands({
     old: { kind: "lockout", status: "pending", createdAt: NOW - 120_000, expiresAt: NOW - 90_000 },
-    sent: { kind: "silence", status: "acknowledged", createdAt: NOW - 2000, expiresAt: NOW + 28_000 },
-    done: { kind: "silence", status: "executed", reason: "OK", createdAt: NOW - 200_000, expiresAt: NOW - 170_000 },
+    sent: { kind: "lockout", status: "acknowledged", createdAt: NOW - 2000, expiresAt: NOW + 28_000 },
+    done: { kind: "code", status: "executed", reason: "OK", createdAt: NOW - 200_000, expiresAt: NOW - 170_000 },
     junk: { kind: "unlock", status: "pending", createdAt: NOW, expiresAt: NOW },
   }, NOW);
   assert.deepEqual(commands.map((command) => command.id), ["sent", "old", "done"]);
@@ -69,9 +69,9 @@ test("unanswered commands past expiry are shown as failed, never executed", () =
   assert.equal(commands.find((command) => command.id === "done")?.status, "executed");
 });
 
-test("only lockout, silence and code requests are accepted; there is no unlock", () => {
+test("only lockout and code requests are accepted; there is no unlock or silence", () => {
   assert.deepEqual(parseCommandRequest({ kind: "lockout" }), { kind: "lockout" });
-  assert.deepEqual(parseCommandRequest({ kind: "silence" }), { kind: "silence" });
+  assert.equal(parseCommandRequest({ kind: "silence" }), null);
   assert.equal(parseCommandRequest({ kind: "unlock" }), null);
   assert.equal(parseCommandRequest("lockout"), null);
 });

@@ -12,7 +12,7 @@
 ```
 
 - **STM32 = the brain.** It reads the knob and the tamper sensor, checks the code, drives the servo and buzzer, and decides every state change. It works fully without the ESP32.
-- **ESP32 = messenger only.** It shows what the STM32 reports and passes your `lockout` / `silence` requests to it. It never decides anything about the lock.
+- **ESP32 = messenger only.** It shows what the STM32 reports and passes the web's `lockout` / code-change requests to it. It never decides anything about the lock.
 - **There is no remote unlock.** Opening the vault always requires the code on the knob.
 
 ## 2. Code Files (STM32)
@@ -40,7 +40,7 @@ main.c ──► vault_app.c ──┬──► vault_hw.c     (TIM2, TIM3, TIM4
 3. Start receiving UART bytes from the ESP32.
 4. Read flash: was the vault in **lockout** or **alarm** before the reset, and how many wrong codes?
 5. Go to the right state:
-   - saved alarm → `ALARM`, **silenced** (the reset stops the sound; a new tamper re-sounds it)
+   - saved alarm → alarm **cleared by the reset** → `LOCKED` (event `ALARM_RESET`)
    - saved lockout → `LOCKOUT`, starting again from the full time
    - otherwise → `LOCKED`
 
@@ -69,7 +69,7 @@ Because nothing blocks, the alarm siren keeps playing while you turn the knob, a
    │ LOCKED │                │ ENTERING │                       │ UNLOCKED │
    └────────┘ ◄───────────── └──────────┘                       └──────────┘
      ▲  ▲  ▲   wrong (<3) /       │ wrong code #3                    │
-     │  │  │   idle 10 s          ▼                                  │ press or 15 s
+     │  │  │   idle 10 s          ▼                                  │ knob press
      │  │  │                 ┌─────────┐                             │
      │  │  └──── 60 s ────── │ LOCKOUT │ ◄── remote lockout (5 min)  │
      │  │                    └─────────┘                             │
@@ -84,7 +84,7 @@ Because nothing blocks, the alarm siren keeps playing while you turn the knob, a
 |---|---|---|---|
 | `LOCKED` | LOCK | Turning starts a code; a press alone is ignored | Knob turned, or tamper |
 | `ENTERING` | LOCK | Turn = count, press = confirm number | Code done, 10 s idle, tamper, remote lockout |
-| `UNLOCKED` | UNLOCK | Press = lock now | Press, 15 s, remote lockout |
+| `UNLOCKED` | UNLOCK | Press = lock now | Press or remote lockout (no auto-lock) |
 | `LOCKOUT` | LOCK | Nothing | Timer ends (60 s, or 5 min remote), or tamper |
 | `ALARM` | LOCK | Enter code to clear | Correct code → `LOCKED` (still locked) |
 
@@ -128,11 +128,11 @@ Shows the state at a glance: off = LOCKED, on = ENTERING/UNLOCKED, slow blink = 
 
 Every message is one text line with a checksum, e.g. `$ST,LOCKED,0,0,0,0,0*3D`. Details: [UART_PROTOCOL.md](UART_PROTOCOL.md).
 
-**Command flow (example: `silence`):**
+**Command flow (example: `lockout`):**
 ```text
-You type "silence"  →  ESP32 makes ID C-55AA0F01  →  $CMD,C-55AA0F01,SILENCE*08  →  STM32
-STM32 checks: in ALARM? yes → buzzer off, alarm stays  →  $ACK,C-55AA0F01,EXECUTED,OK*..
-ESP32 prints "[CMD] SILENCE C-55AA0F01 -> EXECUTED (OK)"
+Request lockout  →  command ID C-55AA0F01  →  $CMD,C-55AA0F01,LOCKOUT*16  →  STM32
+STM32 checks: allowed in this state? → locks, blocks the knob  →  $ACK,C-55AA0F01,EXECUTED,OK*..
+ESP32 reports the answer; the web shows EXECUTED / REJECTED
 ```
 
 - No answer in 5 s → the ESP32 prints **TIMEOUT / result UNKNOWN**. It never pretends a command worked.
@@ -144,9 +144,9 @@ ESP32 prints "[CMD] SILENCE C-55AA0F01 -> EXECUTED (OK)"
 | Rule | How |
 |---|---|
 | The STM32 never sends the stored code out | Not in any report. (The live dial number IS sent for the web, by owner decision 2026-12-01.) A new code can only come in together with the correct current code (web code change, Version 2) |
-| No remote unlock | Only `LOCKOUT` and `SILENCE` exist |
+| No remote unlock | Only `LOCKOUT` and `CODE` (needs the current code) exist |
 | Guessing is slowed | 3 wrong → 60 s lockout; also counted during alarm |
-| Pulling the power doesn't help | Lockout, alarm and wrong count saved in flash |
+| Pulling the power doesn't end a lockout | Lockout and wrong count saved in flash. (An alarm IS cleared by a reset/power cycle, by owner decision, and logged as `ALARM_RESET`.) |
 | Fail-safe | Servo goes to LOCK on every boot and every lockout/alarm |
-| Remote silence can't hide an attack | The alarm stays active, and a new shake re-sounds it |
+| The web can't stop an alarm | Only the code at the vault, or its RESET button, clears it (a reset is logged as `ALARM_RESET`) |
 | Bad messages are ignored | Checksum, format, ID characters and length checked |

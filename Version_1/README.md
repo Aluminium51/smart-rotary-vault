@@ -40,7 +40,7 @@ Wi-Fi, Firebase and the web dashboard connection are **not** part of Version 1 (
 
 ### 1.2 Relock
 - **Press the knob once**, or
-- wait **15 seconds**, and the vault locks itself (auto-relock).
+- **No auto-lock** (`VAULT_AUTO_RELOCK_MS = 0`): the vault stays open until the knob is pressed or a remote lockout is sent. Set e.g. `15000U` to lock automatically after 15 s.
 
 ### 1.3 Wrong-code protection (lockout)
 - After **3 wrong codes in a row**, the vault enters **LOCKOUT for 60 seconds**. The knob is ignored, and the LED blinks slowly.
@@ -59,18 +59,17 @@ Type these in the ESP32 serial monitor:
 | Command | What it does | Accepted when |
 |---|---|---|
 | `lockout` | Locks the vault (if open) and blocks the knob for **5 minutes** | LOCKED, ENTERING, UNLOCKED |
-| `silence` | Stops the alarm **sound**. The alarm itself stays active until the code is entered. | ALARM |
 | `status` | Shows the last status from the STM32 | always |
 
 - **There is no remote unlock.** The vault can only be opened with the knob.
 - Every command gets a unique ID. The STM32 answers **EXECUTED** or **REJECTED** with a reason, and the ESP32 only shows success after that answer.
 - If the same command ID arrives twice, it is not run twice.
-- If the vault is attacked again after `silence`, the alarm sounds again.
 
 ### 1.6 Survives power loss
 - **Lockout**, **alarm** and the **wrong-code count** are saved in STM32 flash.
-- Pulling the power cable does **not** end a lockout or an alarm. After a reset, the lockout starts again from its full time.
-- **RESET (black button) silences the alarm sound**, but the vault stays in ALARM: locked, LED fast blink, code needed to clear it. If the tamper sensor fires again, the siren plays again.
+- Pulling the power cable does **not** end a lockout: after a reset it starts again from its full time.
+- An **alarm** is cleared by a reset or power cycle (owner decision 2026-12-03), logged as `ALARM_RESET`.
+- **RESET (black button) during an alarm clears it**: the STM32 restarts into LOCKED, siren off (owner decision 2026-12-03). It is logged as `ALARM_RESET`. Lockouts still survive a reset.
 - On every boot the servo first moves to LOCK (fail-safe).
 
 ### 1.7 Status reporting
@@ -148,7 +147,7 @@ C:\Users\NIHKOOL\.platformio\penv\Scripts\pio.exe device monitor
 Expected output when the STM32 is running:
 ```text
 [BRIDGE] STM32 link UP
-[STATUS] state=LOCKED failed=0 alarm=0 silenced=0 entry=0/3 remaining=0s
+[STATUS] state=LOCKED failed=0 alarm=0 entry=0 remaining=0
 ```
 
 ## 4. Before the Demo
@@ -167,4 +166,4 @@ Expected output when the STM32 is running:
 - STM32: project builds in CubeIDE and runs on the Nucleo. Latest code changes compile with `-Wall -Wextra`, 0 warnings; **rebuild and re-flash needed** to load them.
 - ESP32: bridge uploaded; `STM32 link UP` and status messages confirmed on hardware.
 - Confirmed on hardware: knob entry, unlock, wrong code → lockout, lockout/alarm restored after reset, tamper alarm.
-- Not yet confirmed: relock by press, auto-relock with the servo physically moving back, `silence` / `lockout` commands. See [TESTING.md](TESTING.md).
+- Not yet confirmed: relock by press, auto-relock with the servo physically moving back, remote `lockout` command. See [TESTING.md](TESTING.md).

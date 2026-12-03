@@ -6,7 +6,7 @@ export type Direction = "CW" | "CCW" | "IDLE";
 export type Severity = "info" | "warning" | "critical";
 export type EventType = "access" | "authentication" | "tamper" | "connection" | "command";
 /** "code" = change the vault code (needs the current code; codes never stored in readable paths). */
-export type CommandKind = "lockout" | "silence" | "code";
+export type CommandKind = "lockout" | "code";
 export type VaultCode = [number, number, number];
 export type CommandStatus = "pending" | "acknowledged" | "executed" | "rejected" | "failed";
 
@@ -15,7 +15,6 @@ export interface VaultStatus {
   state: DeviceState;
   failed: number;
   alarm: boolean;
-  silenced: boolean;
   /** How many code numbers have been entered. Never the numbers themselves. */
   entry: number;
   remainingS: number;
@@ -84,7 +83,6 @@ export interface RemoteCommand {
 
 export type CommandRequest =
   | { kind: "lockout" }
-  | { kind: "silence" }
   | { kind: "code"; current: VaultCode; next: VaultCode };
 
 export type CommandRequestResult =

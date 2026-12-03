@@ -245,10 +245,10 @@ Expected monitor output:
 | Action | How |
 |---|---|
 | **Open** | Default code **12 - 5 - 30**. Turn the knob to start; count clicks from 0 for each number (clockwise +1, counter-clockwise −1, wraps 0↔99); **press** after each number. Correct → opening tune, servo unlocks |
-| **Close** | Press the knob once, or wait 15 s → closing tune |
+| **Close** | Press the knob once → closing tune. There is no auto-lock: the vault stays open until the knob is pressed (or a remote lockout) |
 | **Wrong code** | Long low beep. 3 in a row → **lockout 60 s** (LED blinks slowly) |
 | **Tamper** | Hitting/shaking the KY-002 → siren, LED blinks fast. Clear it by entering the code at the vault (it stays locked) |
-| **Silence siren** | Web: *Silence alarm*, or press the black RESET button (alarm stays active) |
+| **Stop an alarm** | Enter the code at the vault (stays locked), **or** press the Nucleo's black RESET button: the STM32 restarts and goes to LOCKED with the alarm cleared (logged as *Alarm cleared by reset*) |
 | **Remote lockout** | Web: *Request lockout* (5 min) |
 | **Change the code** | Web → *Device info → Vault code* (needs the current code; vault must be LOCKED) |
 | **Reset everything** | STM32CubeProgrammer → Connect → **Full chip erase** → Run again in CubeIDE. Clears saved lockout/alarm and returns to the default code |
@@ -267,8 +267,8 @@ LED (green LD2): off = locked, on = entering/unlocked, slow blink = lockout, fas
 | 2 | Enter 12-5-30 | Opening tune, servo moves 90°, web `UNLOCKED` |
 | 3 | Press the knob | Closing tune, web `LOCKED` |
 | 4 | Shake the KY-002 | Siren, web red **TAMPER DETECTED**, tamper graph crosses the TRIGGER line |
-| 5 | Web → *Silence alarm* | `EXECUTED`, siren stops |
-| 6 | Enter 12-5-30 | Alarm cleared, `LOCKED` |
+| 5 | Press the Nucleo's black RESET button | Siren stops, web `LOCKED`, event *Alarm cleared by reset* |
+| 6 | Shake again → alarm, then enter 12-5-30 | Alarm cleared, `LOCKED` |
 | 7 | Unplug the ESP32 | Web shows **OFFLINE** within 30 s |
 
 Full test lists: [Version_1/TESTING.md](Version_1/TESTING.md) (hardware) and [Version_2/README.md §6](Version_2/README.md#6-test-checklist-cloud) (cloud).
